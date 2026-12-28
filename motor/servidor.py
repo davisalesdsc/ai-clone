@@ -30,6 +30,9 @@ if "--baixar" in sys.argv:
 for linha in sys.stdin:
     pedido = json.loads(linha)
     try:
+        if pedido.pop("so_emocao", False):
+            responder(tipo="cor", **motor.colorir(**pedido))
+            continue
         saida = motor.converter(progresso=lambda i, n: responder(tipo="passo", feito=i, total=n), **pedido)
         responder(tipo="fim", **saida)
     except Exception as e:

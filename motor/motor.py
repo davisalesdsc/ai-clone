@@ -161,7 +161,17 @@ def _preparar_voz(vc, voz, segundos):
     return destino, estilo
 
 
-def converter(gravacao, voz, passos=25, segundos=20, forca=0.7, clareza=1.3, variacao=1, progresso=None):
+def colorir(bruto, gravacao, arquivo, **cor):
+    """Aplica a entonação da gravação e o clima escolhido. Leva uma fração de segundo."""
+    import emocao
+    import parselmouth
+    y, sr = librosa.load(str(gravacao), sr=None, mono=True)
+    emocao.aplicar(bruto, parselmouth.Sound(y.astype(np.float64), sr), arquivo, **cor)
+    return {"arquivo": str(arquivo)}
+
+
+def converter(gravacao, voz, passos=25, segundos=20, forca=0.7, clareza=1.3, variacao=1, progresso=None,
+              **cor):
     """Devolve o caminho do áudio, quantos segundos levou e onde calculou."""
     inicio = time.time()
     estado["progresso"] = progresso
@@ -182,6 +192,8 @@ def converter(gravacao, voz, passos=25, segundos=20, forca=0.7, clareza=1.3, var
     taxa, onda = audio
     SAIDAS.mkdir(parents=True, exist_ok=True)
     destino = SAIDAS / f"{time.strftime('%Y%m%d-%H%M%S')}-v{int(variacao)}.wav"
-    sf.write(destino, onda, taxa)
+    bruto = Path(tempfile.mkdtemp()) / "bruto.wav"  # sem emoção, para poder trocar depois
+    sf.write(bruto, onda, taxa)
+    colorir(bruto, gravacao, destino, **cor)
     onde = "placa gráfica" if estado["gpu"] or DEVICE.type != "cpu" else "processador"
-    return {"arquivo": str(destino), "levou": time.time() - inicio, "onde": onde}
+    return {"arquivo": str(destino), "bruto": str(bruto), "levou": time.time() - inicio, "onde": onde}

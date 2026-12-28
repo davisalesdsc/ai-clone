@@ -220,8 +220,9 @@ struct TelaEstudio: View {
     var body: some View {
         HStack(spacing: 0) {
             lateral
-            VStack(spacing: 16) {
+            VStack(spacing: 12) {
                 painel
+                emocoes
                 controles
                 if ajustes { painelAjustes }
                 rodape
@@ -338,6 +339,28 @@ struct TelaEstudio: View {
         return Array(repeating: 0, count: n - u.count) + u
     }
 
+    // MARK: emoções
+
+    var emocoes: some View {
+        HStack(spacing: 6) {
+            ForEach(Estudio.climas, id: \.0) { chave, nome in
+                let ativo = e.clima == chave
+                Button { e.clima = chave } label: {
+                    Text(nome).font(fonte(13, ativo ? .semibold : .medium)).lineLimit(1).fixedSize()
+                        .frame(maxWidth: .infinity).frame(height: 34)
+                        .foregroundColor(ativo ? .royal : .suave)
+                        .background(Capsule().fill(ativo ? Color.white : .clear))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(ativo ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Capsule().fill(Color.borda))
+        .accessibilityElement(children: .contain).accessibilityLabel("Emoção")
+    }
+
     // MARK: controles
 
     @ViewBuilder var controles: some View {
@@ -353,7 +376,7 @@ struct TelaEstudio: View {
                     Button("Cancelar") { e.cancelar() }.buttonStyle(Botao())
                 }
             }
-            .frame(height: 76)
+            .frame(height: 66)
         } else {
             HStack(spacing: 10) {
                 Button { e.alternarGravacao() } label: {
@@ -373,12 +396,16 @@ struct TelaEstudio: View {
                     .buttonStyle(Botao(tipo: .cheio)).keyboardShortcut(.defaultAction)
                     .disabled(e.voz == nil || e.sua == nil || e.gravando)
             }
-            .frame(height: 76)
+            .frame(height: 66)
         }
     }
 
     var painelAjustes: some View {
         VStack(spacing: 14) {
+            HStack(spacing: 32) {
+                controle("Seguir a minha entonação", $e.melodia, 0...1, 0.05, "%.2f")
+                controle("Intensidade da emoção", $e.intensidade, 0...1.5, 0.1, "%.1f")
+            }
             HStack(spacing: 32) {
                 controle("Clareza da pronúncia", $e.clareza, 0.3...2, 0.1, "%.1f")
                 controle("Força da voz clonada", $e.forca, 0.3...1.5, 0.1, "%.1f")

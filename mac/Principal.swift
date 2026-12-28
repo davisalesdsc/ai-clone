@@ -9,7 +9,7 @@ struct Raiz: View {
         Group {
             if inst.fase == .pronto { TelaEstudio(e: estudio) } else { TelaInstalar(inst: inst) }
         }
-        .frame(minWidth: 860, idealWidth: 940, maxWidth: .infinity, minHeight: 600, idealHeight: 660, maxHeight: .infinity)
+        .frame(minWidth: 900, idealWidth: 940, maxWidth: .infinity, minHeight: 640, idealHeight: 700, maxHeight: .infinity)
         .ignoresSafeArea()
         .preferredColorScheme(.light)
     }

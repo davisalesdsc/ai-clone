@@ -4,7 +4,7 @@ import SwiftUI
 
 @main
 struct Teste {
-    static let janela = NSWindow(contentRect: NSRect(x: 30, y: 60, width: 940, height: 660),
+    static let janela = NSWindow(contentRect: NSRect(x: 30, y: 60, width: 940, height: 700),
                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                  backing: .buffered, defer: false)
 
@@ -84,6 +84,12 @@ struct Teste {
         exija(e.clone != nil && vistos.count > 8, "converteu sem internet")
         e.pararSom()
         foto("6-resultado", TelaEstudio(e: e, ajustes: true))
+        let antes = e.clone!.duracao
+        e.clima = "suspense"
+        espera(15) { e.clone!.duracao > antes * 1.08 }
+        exija(e.clone!.duracao > antes * 1.08, "suspense sem reconverter: \(antes) s -> \(e.clone!.duracao) s")
+        e.pararSom()
+        foto("6b-suspense", TelaEstudio(e: e))
         e.converter()
         espera(3)
         e.cancelar()

@@ -160,6 +160,17 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var passos = 25.0
     @Published var segundos = 20.0
     @Published var variacao = 1
+    @Published var clima = "natural" { didSet { if clima != oldValue { colorir() } } }
+    @Published var intensidade = 1.0 { didSet { if intensidade != oldValue { colorir() } } }
+    @Published var melodia = 0.7 { didSet { if melodia != oldValue { colorir() } } }
+
+    static let climas = [("natural", "Como falei"), ("alegre", "Alegre"), ("animado", "Animado"),
+                         ("suspense", "Suspense"), ("drama", "Drama"), ("triste", "Triste"), ("bravo", "Bravo")]
+    private struct Cor: Equatable { var clima: String; var intensidade: Double; var melodia: Double }
+    private var cor: Cor { Cor(clima: clima, intensidade: intensidade, melodia: melodia) }
+    private var corPedida: Cor?
+    private var bruto: (som: String, fala: String)?
+    private var espera: DispatchWorkItem?
 
     private var gravador: AVAudioRecorder?
     private var tocador: AVAudioPlayer?
@@ -168,6 +179,7 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var entrada: FileHandle?
     private var inicio = Date()
     private var primeiroPasso: Date?
+    private var falaPedida = ""
 
     override init() {
         super.init()
@@ -320,15 +332,41 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
         primeiroPasso = nil
         let pedido: [String: Any] = ["gravacao": sua.url.path, "voz": voz, "passos": Int(passos),
                                      "segundos": Int(segundos), "forca": forca, "clareza": clareza,
-                                     "variacao": variacao]
+                                     "variacao": variacao, "clima": clima, "intensidade": intensidade,
+                                     "melodia": melodia]
+        corPedida = cor
+        falaPedida = sua.url.path
         do {
             if motor == nil { try ligarMotor() }
-            var d = try JSONSerialization.data(withJSONObject: pedido)
-            d.append(10)
-            try entrada?.write(contentsOf: d)
+            try pedir(pedido)
         } catch {
             falhou("O motor de voz não abriu: \(error.localizedDescription)")
         }
+    }
+
+    private func pedir(_ pedido: [String: Any]) throws {
+        var d = try JSONSerialization.data(withJSONObject: pedido)
+        d.append(10)
+        try entrada?.write(contentsOf: d)
+    }
+
+    /// Troca a emoção do áudio que já foi convertido, sem converter de novo.
+    private func colorir() {
+        espera?.cancel()
+        guard !convertendo, clone != nil else { return }
+        let t = DispatchWorkItem { [weak self] in
+            guard let self = self, !self.convertendo, let c = self.clone, let b = self.bruto,
+                  self.cor != self.corPedida else { return }
+            do {
+                if self.motor == nil { try self.ligarMotor() }
+                self.pararSom()
+                self.corPedida = self.cor
+                try self.pedir(["so_emocao": true, "bruto": b.som, "gravacao": b.fala, "arquivo": c.url.path,
+                                "clima": self.clima, "intensidade": self.intensidade, "melodia": self.melodia])
+            } catch { self.falhou("Não consegui trocar a emoção: \(error.localizedDescription)") }
+        }
+        espera = t
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: t)
     }
 
     func cancelar() {
@@ -381,10 +419,16 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     private func receber(_ linha: String) {
-        guard convertendo, let d = linha.data(using: .utf8),
+        guard let d = linha.data(using: .utf8),
               let r = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         switch r["tipo"] as? String {
+        case "cor":
+            guard !convertendo, let c = clone, let novo = try? Audio(c.url) else { return }
+            clone = novo
+            aviso = nil
+            if cor != corPedida { colorir() } else { tocar(.clone) }
         case "passo":
+            guard convertendo else { return }
             let feito = r["feito"] as? Int ?? 0, total = max(1, r["total"] as? Int ?? 1)
             // Antes dos passos vem a leitura do áudio (5%); depois, a montagem do som (5%).
             fracao = 0.05 + 0.90 * Double(feito) / Double(total)
@@ -395,16 +439,18 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 andamento = "Convertendo, \(tempoFalado(falta))"
             } else if primeiroPasso == nil { primeiroPasso = Date() }
         case "fim":
+            guard convertendo else { return }
             convertendo = false
             fracao = 1
+            bruto = (r["bruto"] as? String ?? "", falaPedida)
             do {
                 clone = try Audio(URL(fileURLWithPath: r["arquivo"] as? String ?? ""))
                 let levou = Int(r["levou"] as? Double ?? 0)
                 aviso = Aviso(texto: "Pronto em \(levou) s, usando \(r["onde"] as? String == "processador" ? "o processador" : "a placa gráfica").")
-                tocar(.clone)
+                if cor != corPedida { colorir() } else { tocar(.clone) }
             } catch { falhou("Não consegui abrir o áudio convertido.") }
         case "erro":
-            falhou("A conversão falhou: \(r["mensagem"] as? String ?? "erro desconhecido")")
+            falhou("Não deu certo: \(r["mensagem"] as? String ?? "erro desconhecido")")
         default: break
         }
     }
