@@ -15,6 +15,7 @@ extension Color {
     static let alerta = Color(hex: 0xC4304A)
 }
 
+let brasil = Locale(identifier: "pt_BR")
 let degrade = LinearGradient(colors: [.claro, .royal], startPoint: .topLeading, endPoint: .bottomTrailing)
 
 func fonte(_ t: CGFloat, _ p: Font.Weight = .regular) -> Font { .system(size: t, weight: p, design: .rounded) }
@@ -96,7 +97,7 @@ struct TelaInstalar: View {
             Marca(fracao: inst.fase == .instalando ? inst.fracao : 1, respira: inst.fase == .instalando)
                 .frame(width: 190, height: 150)
             Text("Meu Clonador").font(fonte(34, .bold)).padding(.top, 30)
-            conteudo.frame(width: 440, height: 170, alignment: .top).padding(.top, 10)
+            VStack(spacing: 0) { conteudo }.frame(width: 440, height: 170, alignment: .top).padding(.top, 10)
             Spacer()
         }
         .foregroundColor(.white)
@@ -114,9 +115,9 @@ struct TelaInstalar: View {
                 .buttonStyle(Botao(tipo: .branco)).keyboardShortcut(.defaultAction)
                 .disabled(falta).padding(.top, 26)
             Text(falta
-                ? String(format: "Faltou espaço: libere %.1f GB no Mac e abra o app de novo.",
+                ? String(format: "Faltou espaço: libere %.1f GB no Mac e abra o app de novo.", locale: brasil,
                          Instalador.ocupaGB + 1 - inst.livreGB)
-                : String(format: "Ocupa cerca de %.1f GB. Você tem %.0f GB livres.",
+                : String(format: "Ocupa cerca de %.1f GB. Você tem %.0f GB livres.", locale: brasil,
                          Instalador.ocupaGB, inst.livreGB))
                 .font(fonte(13)).padding(.top, 14)
         case .instalando, .pronto:
@@ -404,7 +405,7 @@ struct TelaEstudio: View {
             HStack {
                 Text(t).font(fonte(13))
                 Spacer()
-                Text(String(format: formato, v.wrappedValue)).font(fonte(13, .semibold)).monospacedDigit()
+                Text(String(format: formato, locale: brasil, v.wrappedValue)).font(fonte(13, .semibold)).monospacedDigit()
             }
             Slider(value: Binding(get: { v.wrappedValue },
                                   set: { v.wrappedValue = ($0 / passo).rounded() * passo }), in: faixa)

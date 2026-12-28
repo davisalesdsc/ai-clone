@@ -44,4 +44,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view app >/dev/null 2>&1 || gh release create app --title "Meu Clonador" --notes "Instalador para Mac com Apple Silicon (macOS 12 ou mais novo)."
-          gh release upload app MeuClonador.pkg --clobber
+          for i in 1 2 3 4 5; do
+            gh release upload app MeuClonador.pkg --clobber && exit 0
+            sleep $((i * 10))
+          done
+          exit 1
