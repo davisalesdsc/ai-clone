@@ -17,7 +17,9 @@ export UV_PYTHON_INSTALL_DIR="$D/python" UV_CACHE_DIR="$D/cache-instalacao"
 curl -LsSf "https://github.com/Plachtaa/seed-vc/archive/$SEEDVC.tar.gz" |
   tar xz --strip-components=1 -C "$D/seed-vc"
 rm -rf "$D/seed-vc/examples"
-ln -sf "$("$D/venv/bin/python" -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$D/bin/ffmpeg"
+ffmpeg=$("$D/venv/bin/python" -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')
+ln -sf "$ffmpeg" "$D/bin/ffmpeg"
+"$D/bin/ffmpeg" -version | head -1
 rm -rf "$D/cache-instalacao"
 cp "$RES/requirements.txt" "$D/instalado.txt"
 echo "Instalado. Abrindo o app..."
