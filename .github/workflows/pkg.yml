@@ -8,7 +8,7 @@ permissions:
   contents: write
 jobs:
   pkg:
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +21,12 @@ jobs:
           cd "$D/seed-vc"
           PYTHONPATH="$GITHUB_WORKSPACE/app" "$D/venv/bin/python" "$GITHUB_WORKSPACE/empacotar/testar_no_mac.py"
           du -sh "$D"/*
+      - name: Guardar a foto da janela
+        uses: actions/upload-artifact@v4
+        with:
+          name: janela
+          path: /tmp/janela.png
+          if-no-files-found: ignore
       - name: Montar o .pkg
         run: bash empacotar/montar_pkg.sh
       - name: Publicar o .pkg em Releases

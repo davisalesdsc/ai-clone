@@ -1,6 +1,6 @@
 """Teste no GitHub Actions: cria uma voz com o `say` do macOS, converte e abre a janela."""
 import subprocess
-import tkinter as tk
+import time
 
 import soundfile as sf
 
@@ -18,8 +18,14 @@ saida, resumo = motor.converter("/tmp/fala.wav", "teste", passos=8, segundos=5,
                                 progresso=lambda i, n: passos.append(i))
 print(resumo)
 assert sf.info(saida).duration > 1 and passos
-raiz = tk.Tk()
-janela.App(raiz)
-raiz.update()
+raiz, tela = janela.abrir_janela()
+tela.usar_gravacao("/tmp/fala.wav")
+tela.carregar("clone", saida)
+tela.alternar_ajustes()
+raiz.attributes("-topmost", True)
+for _ in range(100):
+    raiz.update()
+    time.sleep(0.02)
 print("Janela OK")
+subprocess.run(["screencapture", "-x", "/tmp/janela.png"])
 raiz.destroy()
