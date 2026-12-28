@@ -1,6 +1,7 @@
 """Motor de conversão (Seed-VC V2). Deve rodar com a pasta do seed-vc como pasta atual."""
 import contextlib
 import functools
+import math
 import os
 import platform
 import sys
@@ -32,26 +33,7 @@ if DEVICE.type == "mps":
     torch.autocast = lambda *a, **k: contextlib.nullcontext()
 
 MARCA = DADOS / "teste_da_placa_em_andamento"
-estado = {"gpu": None, "estilo": None, "progresso": None}
-
-
-def listar_vozes():
-    VOZES.mkdir(parents=True, exist_ok=True)
-    return sorted(p.name for p in VOZES.iterdir() if p.is_dir())
-
-
-def salvar_voz(arquivos, nome):
-    import shutil
-    ruins = [Path(a).name for a in arquivos if Path(a).suffix.lower() not in AUDIO]
-    if ruins:
-        raise ValueError("Não é áudio: " + ", ".join(ruins))
-    nome = "".join(c for c in nome if c.isalnum() or c in " -_").strip() or "voz"
-    pasta = VOZES / nome
-    pasta.mkdir(parents=True, exist_ok=True)
-    n = len(list(pasta.iterdir()))
-    for i, a in enumerate(arquivos, n + 1):
-        shutil.copy(a, pasta / f"{i:03d}{Path(a).suffix.lower()}")
-    return nome
+estado = {"gpu": None, "estilo": None, "progresso": None, "feitos": 0, "total": 1}
 
 
 def _testar_gpu(modelo, entrada):
@@ -81,11 +63,11 @@ def _testar_gpu(modelo, entrada):
 
 
 def _passos_com_progresso(intervalo):
-    total = len(intervalo)
-    for i, passo in enumerate(intervalo, 1):
+    for passo in intervalo:
         yield passo
+        estado["feitos"] += 1
         if estado["progresso"]:
-            estado["progresso"](i, total)
+            estado["progresso"](min(estado["feitos"], estado["total"]), estado["total"])
 
 
 @functools.lru_cache(maxsize=1)
@@ -95,11 +77,23 @@ def _modelo():
     from omegaconf import DictConfig
     import modules.v2.cfm as cfm
 
+    from modules.v2 import vc_wrapper as w
+
     with open("configs/v2/vc_wrapper.yaml") as f:
-        vc = instantiate(DictConfig(yaml.safe_load(f)))
-    vc.load_checkpoints()
-    # Partes que só servem para converter estilo e sotaque: libera a memória.
-    vc.ar = vc.ar_length_regulator = vc.content_extractor_narrow = None
+        receita = yaml.safe_load(f)
+    # Partes que só servem para converter estilo e sotaque: nem baixa.
+    receita["ar"] = receita["ar_length_regulator"] = receita["content_extractor_narrow"] = None
+    vc = instantiate(DictConfig(receita))
+
+    def pesos(repo, arquivo):
+        return torch.load(w.load_custom_model_from_hf(repo, arquivo), map_location="cpu", weights_only=False)
+
+    rede = pesos(w.DEFAULT_REPO_ID, w.DEFAULT_CFM_CHECKPOINT)["net"]
+    vc.cfm.load_state_dict(vc.strip_prefix(rede["cfm"], "module."), strict=False)
+    vc.cfm_length_regulator.load_state_dict(vc.strip_prefix(rede["length_regulator"], "module."), strict=False)
+    vc.content_extractor_wide.load_state_dict(
+        pesos(w.DEFAULT_CE_REPO_ID, w.DEFAULT_CE_WIDE_CHECKPOINT), strict=False)
+    vc.style_encoder.load_state_dict(pesos(w.DEFAULT_SE_REPO_ID, w.DEFAULT_SE_CHECKPOINT), strict=False)
     vc.to(DEVICE)
     vc.eval()
     estilo_original = vc.compute_style
@@ -168,11 +162,17 @@ def _preparar_voz(vc, voz, segundos):
 
 
 def converter(gravacao, voz, passos=25, segundos=20, forca=0.7, clareza=1.3, variacao=1, progresso=None):
-    """Devolve (caminho do áudio, resumo)."""
+    """Devolve o caminho do áudio, quantos segundos levou e onde calculou."""
     inicio = time.time()
     estado["progresso"] = progresso
     vc = _modelo()
     amostra, estado["estilo"] = _preparar_voz(vc, voz, segundos)
+    # Áudios longos são convertidos em blocos, com todos os passos em cada um.
+    quadros = vc.sr // vc.hop_size
+    bloco = quadros * vc.dit_max_context_len - sf.info(str(amostra)).duration * vc.sr / vc.hop_size
+    fonte = librosa.get_duration(path=str(gravacao)) * vc.sr / vc.hop_size
+    blocos = 1 + max(0, math.ceil((fonte - bloco) / (bloco - vc.overlap_frame_len)))
+    estado["feitos"], estado["total"] = 0, int(passos) * blocos
     torch.manual_seed(int(variacao))
     audio = None
     for _, completo in vc.convert_voice_with_streaming(
@@ -184,5 +184,4 @@ def converter(gravacao, voz, passos=25, segundos=20, forca=0.7, clareza=1.3, var
     destino = SAIDAS / f"{time.strftime('%Y%m%d-%H%M%S')}-v{int(variacao)}.wav"
     sf.write(destino, onda, taxa)
     onde = "placa gráfica" if estado["gpu"] or DEVICE.type != "cpu" else "processador"
-    return str(destino), (f"{time.time() - inicio:.0f} s para {len(onda) / taxa:.1f} s de áudio | {onde} | "
-                          f"variação {int(variacao)}")
+    return {"arquivo": str(destino), "levou": time.time() - inicio, "onde": onde}

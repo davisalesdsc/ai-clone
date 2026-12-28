@@ -1,0 +1,87 @@
+// Só para o teste automático: usa as classes e telas de verdade, do zero até converter.
+import AppKit
+import SwiftUI
+
+@main
+struct Teste {
+    static let janela = NSWindow(contentRect: NSRect(x: 30, y: 60, width: 940, height: 660),
+                                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                 backing: .buffered, defer: false)
+
+    static func espera(_ s: Double, ate pronto: () -> Bool = { false }) {
+        let fim = Date().addingTimeInterval(s)
+        while Date() < fim && !pronto() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    }
+
+    static func foto<V: View>(_ nome: String, _ v: V) {
+        janela.contentView = NSHostingView(rootView: v.ignoresSafeArea().preferredColorScheme(.light))
+        espera(1)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-x", "-o", "-l\(janela.windowNumber)", CommandLine.arguments[1] + "/\(nome).png"]
+        try? p.run()
+        p.waitUntilExit()
+    }
+
+    static func exija(_ ok: Bool, _ o: String) {
+        print(ok ? "OK    " : "FALHOU", o)
+        if !ok { exit(1) }
+    }
+
+    static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        app.finishLaunching()
+        janela.titlebarAppearsTransparent = true
+        janela.titleVisibility = .hidden
+        janela.makeKeyAndOrderFront(nil)
+        let audio = URL(fileURLWithPath: CommandLine.arguments[2])
+
+        let inst = Instalador()
+        exija(inst.fase == .precisa, "começa pedindo a instalação")
+        foto("1-entrada", TelaInstalar(inst: inst))
+        inst.comecar()
+        espera(25)
+        foto("2-instalando", TelaInstalar(inst: inst))
+        var marcas: [Int] = []
+        espera(1500) {
+            let n = Int(inst.fracao * 100)
+            if marcas.last != n { marcas.append(n) }
+            return inst.fase != .instalando
+        }
+        print("andamento:", marcas)
+        exija(inst.fase == .pronto && marcas.count > 15, "instalou: \(inst.fase)")
+        exija(Instalador().fase == .pronto, "na próxima abertura não instala de novo")
+
+        let e = Estudio()
+        foto("3-vazio", TelaEstudio(e: e))
+        try! e.salvarVoz("Narradora", [audio.appendingPathComponent("voz.wav")])
+        try! e.salvarVoz("Vovô", [audio.appendingPathComponent("voz.wav")])
+        e.voz = "Narradora"
+        e.usar(audio.appendingPathComponent("fala.wav"))
+        exija(e.sua != nil, "abriu a interpretação")
+        foto("4-pronto", TelaEstudio(e: e))
+        e.passos = 12
+        e.segundos = 6
+        e.converter()
+        var vistos: [Int] = []
+        var fotografou = false
+        espera(900) {
+            let n = Int(e.fracao * 100)
+            if vistos.last != n { vistos.append(n) }
+            if n > 40 && !fotografou { fotografou = true; foto("5-convertendo", TelaEstudio(e: e)) }
+            return !e.convertendo
+        }
+        print("porcentagens:", vistos, "|", e.aviso?.texto ?? "")
+        exija(e.clone != nil && vistos.count > 8, "converteu sem internet")
+        e.pararSom()
+        foto("6-resultado", TelaEstudio(e: e, ajustes: true))
+        e.converter()
+        espera(3)
+        e.cancelar()
+        exija(!e.convertendo, "cancelou")
+        inst.fase = .erro("Não consegui baixar os modelos de voz. Confira a internet e tente de novo.")
+        foto("7-erro", TelaInstalar(inst: inst))
+        exit(0)
+    }
+}

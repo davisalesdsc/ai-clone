@@ -8,10 +8,10 @@ Use apenas vozes suas ou de quem autorizou.
 
 1. Baixe o `MeuClonador.pkg` em [Releases](../../releases/tag/app).
 2. Clique com o botão direito → **Abrir** (o instalador não é assinado pela Apple).
-3. Abra o **Meu Clonador** em Aplicativos. Na primeira vez, uma janela do Terminal instala o necessário; depois o app abre sozinho.
+3. Abra o **Meu Clonador** em Aplicativos e clique em **Baixar e instalar**. Só acontece uma vez.
 4. Permita o microfone.
 
-Ocupa uns 4 GB. Precisa de internet na instalação e na primeira conversão (baixa os modelos).
+Ocupa cerca de 3,4 GB. Só precisa de internet na instalação; depois funciona sem.
 
 ## Desinstalar
 

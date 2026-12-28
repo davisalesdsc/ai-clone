@@ -2,7 +2,7 @@ name: Gerar .pkg
 on:
   push:
     branches: [main]
-    paths: ["app/**", "empacotar/**", ".github/workflows/pkg.yml"]
+    paths: ["mac/**", "motor/**", "empacotar/**", ".github/workflows/pkg.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -12,32 +12,33 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Instalar como o app instala
-        run: MEUCLONADOR_DADOS="$RUNNER_TEMP/dados" bash app/instalar.command
-      - name: Testar conversão e janela
-        run: |
-          D="$RUNNER_TEMP/dados"
-          export MEUCLONADOR_DADOS="$D" HF_HOME="$D/modelos" PATH="$D/bin:$PATH" PYTORCH_ENABLE_MPS_FALLBACK=1
-          cd "$D/seed-vc"
-          PYTHONPATH="$GITHUB_WORKSPACE/app" "$D/venv/bin/python" "$GITHUB_WORKSPACE/empacotar/testar_no_mac.py"
-          du -sh "$D"/*
-      - name: Guardar a foto da janela
-        uses: actions/upload-artifact@v4
-        with:
-          name: janela
-          path: /tmp/janela.png
-          if-no-files-found: ignore
       - name: Montar o .pkg
         run: bash empacotar/montar_pkg.sh
+      - name: Testar do zero (instalar, converter, telas)
+        run: |
+          mkdir -p "$RUNNER_TEMP/fotos" "$RUNNER_TEMP/audio"
+          say -o /tmp/v.aiff "Bom dia, hoje o tempo está ótimo para passear no parque com a família."
+          say -o /tmp/f.aiff "Três carros passaram pela porta e seguiram para a festa."
+          afconvert -f WAVE -d LEI16@44100 /tmp/v.aiff "$RUNNER_TEMP/audio/voz.wav"
+          afconvert -f WAVE -d LEI16@44100 /tmp/f.aiff "$RUNNER_TEMP/audio/fala.wav"
+          swiftc -swift-version 5 -parse-as-library -D TESTE -target arm64-apple-macos12.0 mac/*.swift -o "$RUNNER_TEMP/teste"
+          export MEUCLONADOR_DADOS="$RUNNER_TEMP/dados" MEUCLONADOR_RECURSOS="$PWD/motor"
+          "$RUNNER_TEMP/teste" "$RUNNER_TEMP/fotos" "$RUNNER_TEMP/audio" || { tail -40 "$RUNNER_TEMP"/dados/*.log; exit 1; }
+          du -sm "$RUNNER_TEMP/dados"
       - name: Instalar o .pkg e abrir o app
         run: |
           sudo installer -pkg MeuClonador.pkg -target /
-          mkdir -p "$HOME/Library/Application Support"
-          ln -s "$RUNNER_TEMP/dados" "$HOME/Library/Application Support/MeuClonador"
           open /Applications/MeuClonador.app
-          sleep 25
-          cat "$RUNNER_TEMP/dados/app.log" || true
-          pgrep -fl Resources/janela.py
+          sleep 8
+          screencapture -x "$RUNNER_TEMP/fotos/8-app-instalado.png"
+          pgrep -fl MacOS/MeuClonador
+          ! pgrep -x Terminal
+      - name: Guardar as fotos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotos
+          path: ${{ runner.temp }}/fotos
       - name: Publicar o .pkg em Releases
         env:
           GH_TOKEN: ${{ github.token }}
