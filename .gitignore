@@ -1,0 +1,14 @@
+__pycache__/
+*.pkg
+componentes.plist
+# Vozes e áudios são pessoais: nunca vão para o repositório
+minhas_vozes/
+minhas_saidas/
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.aac
+*.aiff
+*.aif

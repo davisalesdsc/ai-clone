@@ -1,0 +1,31 @@
+name: Gerar .pkg
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "empacotar/**", ".github/workflows/pkg.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  pkg:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar como o app instala
+        run: MEUCLONADOR_DADOS="$RUNNER_TEMP/dados" bash app/instalar.command
+      - name: Testar conversão e janela
+        run: |
+          D="$RUNNER_TEMP/dados"
+          export MEUCLONADOR_DADOS="$D" HF_HOME="$D/modelos" PATH="$D/bin:$PATH" PYTORCH_ENABLE_MPS_FALLBACK=1
+          cd "$D/seed-vc"
+          PYTHONPATH="$GITHUB_WORKSPACE/app" "$D/venv/bin/python" "$GITHUB_WORKSPACE/empacotar/testar_no_mac.py"
+          du -sh "$D"/*
+      - name: Montar o .pkg
+        run: bash empacotar/montar_pkg.sh
+      - name: Publicar o .pkg em Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view app >/dev/null 2>&1 || gh release create app --title "Meu Clonador" --notes "Instalador para Mac com Apple Silicon (macOS 12 ou mais novo)."
+          gh release upload app MeuClonador.pkg --clobber
