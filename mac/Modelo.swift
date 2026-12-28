@@ -148,6 +148,7 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
     struct Aviso: Equatable { var texto: String; var erro = false; var microfone = false }
 
     @Published var vozes: [String] = []
+    @Published var pastas: [String] = []
     @Published var voz: String?
     @Published var sua: Audio?
     @Published var clone: Audio?
@@ -193,27 +194,115 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     // MARK: vozes
 
+    // Cada voz é uma pasta com áudios. Uma pasta sem áudio serve para organizar e guarda vozes dentro;
+    // nesse caso a voz é conhecida como "Pasta/Voz".
+
+    static func nomeCurto(_ voz: String) -> String { String(voz.split(separator: "/").last ?? "") }
+    static func pastaDe(_ voz: String) -> String? {
+        let p = voz.split(separator: "/")
+        return p.count > 1 ? String(p[0]) : nil
+    }
+    private static func juntar(_ pasta: String?, _ nome: String) -> String { pasta.map { "\($0)/\(nome)" } ?? nome }
+
+    private func itens(_ url: URL) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(
+            at: url, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? [])
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
     func lerVozes() {
         try? FileManager.default.createDirectory(at: Pastas.vozes, withIntermediateDirectories: true)
-        let itens = (try? FileManager.default.contentsOfDirectory(
-            at: Pastas.vozes, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? []
-        vozes = itens.filter { $0.hasDirectoryPath }.map(\.lastPathComponent).sorted()
+        var soltas: [String] = [], guardadas: [String] = [], grupos: [String] = []
+        for d in itens(Pastas.vozes) where d.hasDirectoryPath {
+            let dentro = itens(d)
+            if dentro.contains(where: { !$0.hasDirectoryPath }) {
+                soltas.append(d.lastPathComponent)
+            } else {
+                grupos.append(d.lastPathComponent)
+                guardadas += dentro.filter(\.hasDirectoryPath).map { "\(d.lastPathComponent)/\($0.lastPathComponent)" }
+            }
+        }
+        pastas = grupos
+        vozes = guardadas + soltas
         if voz == nil || !vozes.contains(voz!) { voz = vozes.first }
     }
 
-    func salvarVoz(_ nome: String, _ arquivos: [URL]) throws {
-        let limpo = nome.filter { $0.isLetter || $0.isNumber || " -_".contains($0) }
+    private func erro(_ texto: String) -> NSError {
+        NSError(domain: "vozes", code: 1, userInfo: [NSLocalizedDescriptionKey: texto])
+    }
+
+    private func limpar(_ nome: String) throws -> String {
+        let limpo = nome.filter { $0.isLetter || $0.isNumber || " -_()".contains($0) }
             .trimmingCharacters(in: .whitespaces)
-        let final = limpo.isEmpty ? "Voz" : limpo
-        let pasta = Pastas.vozes.appendingPathComponent(final)
+        if limpo.isEmpty { throw erro("Use letras ou números no nome.") }
+        return limpo
+    }
+
+    /// Muda uma voz ou pasta de lugar ou de nome, sem nunca passar por cima de outra.
+    private func mudar(_ de: String, _ para: String) throws {
+        if de == para { return }
+        if convertendo { throw erro("Espere a conversão terminar.") }
+        let destino = Pastas.vozes.appendingPathComponent(para)
+        // Trocar só maiúsculas por minúsculas aponta para a mesma pasta no Mac.
+        if de.lowercased() != para.lowercased(), FileManager.default.fileExists(atPath: destino.path) {
+            throw erro("Já existe \"\(Self.nomeCurto(para))\" nesse lugar.")
+        }
+        try FileManager.default.moveItem(at: Pastas.vozes.appendingPathComponent(de), to: destino)
+        func novo(_ v: String?) -> String? {
+            guard let v = v else { return nil }
+            return v == de ? para : v.hasPrefix(de + "/") ? para + v.dropFirst(de.count) : v
+        }
+        vozDoClone = novo(vozDoClone)
+        voz = novo(voz)
+        lerVozes()
+    }
+
+    func renomearVoz(_ v: String, _ nome: String) throws {
+        try mudar(v, Self.juntar(Self.pastaDe(v), try limpar(nome)))
+    }
+
+    func moverVoz(_ v: String, para pasta: String?) throws {
+        try mudar(v, Self.juntar(pasta, Self.nomeCurto(v)))
+    }
+
+    func renomearPasta(_ p: String, _ nome: String) throws { try mudar(p, try limpar(nome)) }
+
+    @discardableResult
+    func criarPasta(_ nome: String) throws -> String {
+        let final = try limpar(nome)
+        let url = Pastas.vozes.appendingPathComponent(final)
+        if FileManager.default.fileExists(atPath: url.path) { throw erro("Já existe \"\(final)\".") }
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        lerVozes()
+        return final
+    }
+
+    /// Tira as vozes de dentro e remove a pasta vazia.
+    func desfazerPasta(_ p: String) throws {
+        let dentro = vozes.filter { Self.pastaDe($0) == p }
+        if let v = dentro.first(where: {
+            FileManager.default.fileExists(atPath: Pastas.vozes.appendingPathComponent(Self.nomeCurto($0)).path)
+        }) { throw erro("Já existe \"\(Self.nomeCurto(v))\" fora da pasta. Renomeie uma das duas antes.") }
+        for v in dentro { try moverVoz(v, para: nil) }
+        try FileManager.default.trashItem(at: Pastas.vozes.appendingPathComponent(p), resultingItemURL: nil)
+        lerVozes()
+    }
+
+    func salvarVoz(_ nome: String, _ arquivos: [URL], pasta: String? = nil) throws {
+        let limpo = try limpar(nome)
+        if pasta == nil, pastas.contains(where: { $0.lowercased() == limpo.lowercased() }) {
+            throw erro("Já existe uma pasta com esse nome.")
+        }
+        let final = Self.juntar(pasta, limpo)
+        let destino = Pastas.vozes.appendingPathComponent(final)
         let fm = FileManager.default
-        try fm.createDirectory(at: pasta, withIntermediateDirectories: true)
+        try fm.createDirectory(at: destino, withIntermediateDirectories: true)
         for a in arquivos {
             let ext = a.pathExtension.lowercased()
-            try fm.copyItem(at: a, to: pasta.appendingPathComponent("\(UUID().uuidString.prefix(8)).\(ext)"))
+            try fm.copyItem(at: a, to: destino.appendingPathComponent("\(UUID().uuidString.prefix(8)).\(ext)"))
         }
-        voz = final
         lerVozes()
+        voz = vozes.first { $0.lowercased() == final.lowercased() } ?? voz
         aviso = nil
     }
 
@@ -470,7 +559,7 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
         guard let c = clone else { return }
         let p = NSSavePanel()
         p.allowedContentTypes = [.wav]
-        p.nameFieldStringValue = "\(vozDoClone ?? "Voz clonada").wav"
+        p.nameFieldStringValue = "\(vozDoClone.map(Self.nomeCurto) ?? "Voz clonada").wav"
         guard p.runModal() == .OK, let destino = p.url else { return }
         do {
             try? FileManager.default.removeItem(at: destino)

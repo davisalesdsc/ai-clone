@@ -202,14 +202,99 @@ struct Trilha<Extra: View>: View {
     }
 }
 
+// MARK: - Nome de voz ou pasta
+
+enum Folha: Identifiable {
+    case novaVoz, novaPasta(mover: String?), renomearVoz(String), renomearPasta(String)
+    var id: String { "\(self)" }
+}
+
+struct FolhaNome: View {
+    @ObservedObject var e: Estudio
+    let folha: Folha
+    let novos: [URL]
+    @Environment(\.dismiss) private var fechar
+    @State private var nome: String
+    @State private var pasta = ""
+    @State private var problema: String?
+
+    init(e: Estudio, folha: Folha, novos: [URL] = []) {
+        self.e = e
+        self.folha = folha
+        self.novos = novos
+        switch folha {
+        case .renomearVoz(let v): _nome = State(initialValue: Estudio.nomeCurto(v))
+        case .renomearPasta(let p): _nome = State(initialValue: p)
+        default: _nome = State(initialValue: "")
+        }
+    }
+
+    private var textos: (titulo: String, exemplo: String, botao: String) {
+        switch folha {
+        case .novaVoz: return ("Nome da voz", "Ex.: Narradora", "Salvar voz")
+        case .novaPasta: return ("Nova pasta", "Ex.: Personagens", "Criar pasta")
+        case .renomearVoz: return ("Renomear voz", "Nome da voz", "Renomear")
+        case .renomearPasta: return ("Renomear pasta", "Nome da pasta", "Renomear")
+        }
+    }
+
+    private func salvar() {
+        do {
+            switch folha {
+            case .novaVoz: try e.salvarVoz(nome, novos, pasta: pasta.isEmpty ? nil : pasta)
+            case .novaPasta(let voz):
+                let p = try e.criarPasta(nome)
+                if let v = voz { try e.moverVoz(v, para: p) }
+            case .renomearVoz(let v): try e.renomearVoz(v, nome)
+            case .renomearPasta(let p): try e.renomearPasta(p, nome)
+            }
+            fechar()
+        } catch { problema = error.localizedDescription }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(textos.titulo).font(fonte(20, .bold))
+            if case .novaVoz = folha {
+                Text(novos.count == 1 ? "1 áudio escolhido." : "\(novos.count) áudios escolhidos.")
+                    .font(fonte(14)).foregroundColor(.suave)
+            }
+            TextField(textos.exemplo, text: $nome).textFieldStyle(.roundedBorder).font(fonte(15))
+            if case .novaVoz = folha {
+                if !e.pastas.isEmpty {
+                    Picker("Pasta", selection: $pasta) {
+                        Text("Nenhuma").tag("")
+                        ForEach(e.pastas, id: \.self) { Text($0).tag($0) }
+                    }
+                    .font(fonte(14))
+                }
+                Text("Repita o nome de uma voz que já existe para somar os áudios a ela.")
+                    .font(fonte(12)).foregroundColor(.suave)
+            }
+            if let p = problema {
+                Text(p).font(fonte(13, .medium)).foregroundColor(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Cancelar") { fechar() }.buttonStyle(Botao()).keyboardShortcut(.cancelAction)
+                Button(textos.botao) { salvar() }
+                    .buttonStyle(Botao(tipo: .cheio)).keyboardShortcut(.defaultAction)
+                    .disabled(nome.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .padding(.top, 6)
+        }
+        .padding(24).frame(width: 400).background(Color.white).foregroundColor(.tinta)
+    }
+}
+
 // MARK: - Estúdio
 
 struct TelaEstudio: View {
     @ObservedObject var e: Estudio
     @State private var ajustes: Bool
     @State private var novos: [URL] = []
-    @State private var nome = ""
-    @State private var nomeando = false
+    @State private var folha: Folha?
+    @State private var fechadas = Set(UserDefaults.standard.stringArray(forKey: "pastasFechadas") ?? [])
     @State private var apagar: String?
 
     init(e: Estudio, ajustes: Bool = false) {
@@ -231,8 +316,8 @@ struct TelaEstudio: View {
         }
         .background(Color.fundo)
         .foregroundColor(.tinta)
-        .sheet(isPresented: $nomeando) { folhaNome }
-        .alert("Apagar a voz \(apagar ?? "")?", isPresented: Binding(get: { apagar != nil },
+        .sheet(item: $folha) { FolhaNome(e: e, folha: $0, novos: novos) }
+        .alert("Apagar a voz \(Estudio.nomeCurto(apagar ?? ""))?", isPresented: Binding(get: { apagar != nil },
                                                                      set: { if !$0 { apagar = nil } })) {
             Button("Mover para o Lixo", role: .destructive) { if let v = apagar { e.apagarVoz(v) } }
             Button("Cancelar", role: .cancel) {}
@@ -243,23 +328,30 @@ struct TelaEstudio: View {
 
     var lateral: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Vozes").font(fonte(22, .bold)).padding(.leading, 10).padding(.bottom, 10)
+            HStack {
+                Text("Vozes").font(fonte(22, .bold))
+                Spacer()
+                Button { folha = .novaPasta(mover: nil) } label: {
+                    Image(systemName: "folder.badge.plus").font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.royal).frame(width: 32, height: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Nova pasta").accessibilityLabel("Nova pasta")
+            }
+            .padding(.leading, 10).padding(.trailing, 4).padding(.bottom, 8)
             ScrollView {
                 VStack(spacing: 4) {
-                    ForEach(e.vozes, id: \.self) { v in
-                        let ativa = v == e.voz
-                        Button { e.voz = v } label: {
-                            Text(v).font(fonte(15, ativa ? .semibold : .regular)).lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 12).frame(height: 38)
-                                .foregroundColor(ativa ? .white : .tinta)
-                                .background(RoundedRectangle(cornerRadius: 11).fill(ativa ? Color.royal : .clear))
-                                .contentShape(Rectangle())
+                    ForEach(e.pastas, id: \.self) { p in
+                        linhaPasta(p)
+                        if !fechadas.contains(p) {
+                            let dentro = e.vozes.filter { Estudio.pastaDe($0) == p }
+                            ForEach(dentro, id: \.self) { linhaVoz($0).padding(.leading, 16) }
+                            if dentro.isEmpty {
+                                Text("Pasta vazia").font(fonte(13)).foregroundColor(.suave)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 34).padding(.bottom, 4)
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .contextMenu { Button("Apagar voz…") { apagar = v } }
-                        .accessibilityAddTraits(ativa ? .isSelected : [])
                     }
+                    ForEach(e.vozes.filter { Estudio.pastaDe($0) == nil }, id: \.self) { linhaVoz($0) }
                     if e.vozes.isEmpty {
                         Text("Nenhuma voz ainda. Adicione um ou mais áudios limpos, só com a pessoa falando.")
                             .font(fonte(13)).foregroundColor(.suave).padding(10)
@@ -269,7 +361,7 @@ struct TelaEstudio: View {
             }
             Button {
                 novos = escolherAudios(varios: true, "Escolha os áudios da voz. Pode ser mais de um.")
-                if !novos.isEmpty { nome = ""; nomeando = true }
+                if !novos.isEmpty { folha = .novaVoz }
             } label: { Text("Adicionar voz").frame(maxWidth: .infinity) }
                 .buttonStyle(Botao(tipo: e.vozes.isEmpty ? .cheio : .claro))
         }
@@ -279,29 +371,83 @@ struct TelaEstudio: View {
         .overlay(Rectangle().fill(Color.borda).frame(width: 1), alignment: .trailing)
     }
 
-    var folhaNome: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Nome da voz").font(fonte(20, .bold))
-            Text(novos.count == 1 ? "1 áudio escolhido." : "\(novos.count) áudios escolhidos.")
-                .font(fonte(14)).foregroundColor(.suave)
-            TextField("Ex.: Narradora", text: $nome).textFieldStyle(.roundedBorder).font(fonte(15))
-            Text("Repita o nome de uma voz que já existe para somar os áudios a ela.")
-                .font(fonte(12)).foregroundColor(.suave)
-            HStack {
-                Spacer()
-                Button("Cancelar") { nomeando = false }.buttonStyle(Botao()).keyboardShortcut(.cancelAction)
-                Button("Salvar voz") {
-                    nomeando = false
-                    do { try e.salvarVoz(nome, novos) } catch {
-                        e.aviso = .init(texto: "Não consegui salvar a voz: \(error.localizedDescription)", erro: true)
-                    }
-                }
-                .buttonStyle(Botao(tipo: .cheio)).keyboardShortcut(.defaultAction)
-                .disabled(nome.trimmingCharacters(in: .whitespaces).isEmpty)
+    func linhaVoz(_ v: String) -> some View {
+        let ativa = v == e.voz
+        return HStack(spacing: 0) {
+            Button { e.voz = v } label: {
+                Text(Estudio.nomeCurto(v)).font(fonte(15, ativa ? .semibold : .regular)).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 12).frame(height: 38)
+                    .contentShape(Rectangle())
             }
-            .padding(.top, 6)
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(ativa ? .isSelected : [])
+            if ativa { mais("Opções da voz") { opcoesVoz(v) } }
         }
-        .padding(24).frame(width: 400).background(Color.white).foregroundColor(.tinta)
+        .foregroundColor(ativa ? .white : .tinta)
+        .background(RoundedRectangle(cornerRadius: 11).fill(ativa ? Color.royal : .clear))
+        .contextMenu { opcoesVoz(v) }
+    }
+
+    func linhaPasta(_ p: String) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                if fechadas.contains(p) { fechadas.remove(p) } else { fechadas.insert(p) }
+                UserDefaults.standard.set(Array(fechadas), forKey: "pastasFechadas")
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                        .rotationEffect(.degrees(fechadas.contains(p) ? 0 : 90)).foregroundColor(.suave)
+                    Image(systemName: "folder.fill").font(.system(size: 13)).foregroundColor(.claro)
+                    Text(p).font(fonte(14, .semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 10).frame(height: 36).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Pasta \(p), \(fechadas.contains(p) ? "fechada" : "aberta")")
+            mais("Opções da pasta") { opcoesPasta(p) }
+        }
+        .contextMenu { opcoesPasta(p) }
+    }
+
+    /// Os três pontinhos ficam desenhados por baixo; o menu do sistema, invisível, por cima.
+    func mais<C: View>(_ nome: String, @ViewBuilder _ itens: @escaping () -> C) -> some View {
+        Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold))
+            .frame(width: 32, height: 34)
+            .overlay(Menu(content: itens) { Text(" ").frame(width: 32, height: 34) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).opacity(0.02)
+                .accessibilityLabel(nome))
+            .help(nome)
+    }
+
+    @ViewBuilder func opcoesVoz(_ v: String) -> some View {
+        Group {
+            Button("Renomear…") { folha = .renomearVoz(v) }
+            Menu("Mover para") {
+                if Estudio.pastaDe(v) != nil { Button("Fora das pastas") { tentar { try e.moverVoz(v, para: nil) } } }
+                ForEach(e.pastas.filter { $0 != Estudio.pastaDe(v) }, id: \.self) { p in
+                    Button(p) { tentar { try e.moverVoz(v, para: p) } }
+                }
+                Divider()
+                Button("Nova pasta…") { folha = .novaPasta(mover: v) }
+            }
+            Divider()
+            Button("Apagar voz…") { apagar = v }
+        }
+        .disabled(e.convertendo)
+    }
+
+    @ViewBuilder func opcoesPasta(_ p: String) -> some View {
+        Group {
+            Button("Renomear…") { folha = .renomearPasta(p) }
+            Button("Desfazer pasta (mantém as vozes)") { tentar { try e.desfazerPasta(p) } }
+        }
+        .disabled(e.convertendo)
+    }
+
+    private func tentar(_ acao: () throws -> Void) {
+        do { try acao(); e.aviso = nil } catch { e.aviso = .init(texto: error.localizedDescription, erro: true) }
     }
 
     // MARK: painel azul
@@ -315,7 +461,7 @@ struct TelaEstudio: View {
                    tocando: e.tocando == .sua, pode: e.sua != nil && !e.gravando,
                    tocar: { e.tocar(.sua) }) { EmptyView() }
             Rectangle().fill(.white.opacity(0.22)).frame(height: 1).padding(.horizontal, 24)
-            Trilha(titulo: (e.clone != nil || e.convertendo ? e.vozDoClone : e.voz).map { "Na voz de \($0)" } ?? "Voz clonada",
+            Trilha(titulo: (e.clone != nil || e.convertendo ? e.vozDoClone : e.voz).map { "Na voz de \(Estudio.nomeCurto($0))" } ?? "Voz clonada",
                    tempo: e.clone.map { relogio($0.duracao) } ?? "",
                    alturas: e.clone?.picos ?? (e.convertendo ? e.sua?.picos ?? [] : []),
                    ate: e.convertendo ? e.fracao : e.tocando == .clone ? e.posicao : 1,

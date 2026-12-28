@@ -20,4 +20,4 @@ codesign --force -s - "$RAIZ/MeuClonador.app"
 pkgbuild --analyze --root "$RAIZ" componentes.plist
 plutil -replace 0.BundleIsRelocatable -bool NO componentes.plist
 pkgbuild --root "$RAIZ" --component-plist componentes.plist --install-location /Applications \
-  --identifier io.github.meuclonador --version 2.2 MeuClonador.pkg
+  --identifier io.github.meuclonador --version 2.3 MeuClonador.pkg

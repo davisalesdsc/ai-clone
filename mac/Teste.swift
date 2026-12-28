@@ -77,6 +77,29 @@ struct Teste {
         e.voz = "Narradora"
         e.usar(audio.appendingPathComponent("fala.wav"))
         exija(e.sua != nil, "abriu a interpretação")
+        func recusa(_ o: String, _ acao: () throws -> Void) {
+            do { try acao(); exija(false, "devia recusar: \(o)") } catch { print("OK     recusou \(o): \(error.localizedDescription)") }
+        }
+        try! e.criarPasta("Personagens")
+        try! e.moverVoz("Vovô", para: "Personagens")
+        try! e.salvarVoz("Vilão", [audio.appendingPathComponent("voz.wav")], pasta: "Personagens")
+        exija(e.voz == "Personagens/Vilão" && e.vozes == ["Personagens/Vilão", "Personagens/Vovô", "Narradora"], "pastas: \(e.vozes)")
+        recusa("nome repetido") { try e.renomearVoz("Personagens/Vilão", "Vovô") }
+        recusa("pasta repetida") { try e.criarPasta("Narradora") }
+        recusa("voz com nome de pasta") { try e.salvarVoz("personagens", [audio.appendingPathComponent("voz.wav")]) }
+        recusa("nome vazio") { try e.renomearVoz("Narradora", " / ") }
+        try! e.renomearVoz("Personagens/Vilão", "vilão")
+        try! e.renomearPasta("Personagens", "Novela")
+        exija(e.voz == "Novela/vilão" && e.pastas == ["Novela"], "renomeou voz e pasta: \(e.vozes)")
+        try! e.desfazerPasta("Novela")
+        exija(e.voz == "vilão" && e.pastas.isEmpty && e.vozes.count == 3, "desfez a pasta e manteve as vozes: \(e.vozes)")
+        try! e.criarPasta("Personagens")
+        try! e.criarPasta("Testes")
+        for v in ["vilão", "Vovô", "Narradora"] { try! e.moverVoz(v, para: "Personagens") }
+        try! e.salvarVoz("Locutor", [audio.appendingPathComponent("voz.wav")])
+        e.voz = "Personagens/Narradora"
+        foto("10-renomear", FolhaNome(e: e, folha: .renomearVoz("Personagens/Narradora")))
+        foto("11-nova-voz", FolhaNome(e: e, folha: .novaVoz, novos: [audio.appendingPathComponent("voz.wav")]))
         foto("4-pronto", TelaEstudio(e: e))
         e.passos = 12
         e.converter()
@@ -92,6 +115,8 @@ struct Teste {
         exija(e.clone != nil && vistos.count > 8, "converteu sem internet")
         e.pararSom()
         foto("6-resultado", TelaEstudio(e: e, ajustes: true))
+        try! e.renomearVoz("Personagens/Narradora", "Narradora 2")
+        exija(e.vozDoClone == "Personagens/Narradora 2", "o áudio pronto acompanha o nome novo da voz")
         let antes = e.clone!.duracao
         e.clima = "suspense"
         espera(15) { e.clone!.duracao > antes * 1.05 }
