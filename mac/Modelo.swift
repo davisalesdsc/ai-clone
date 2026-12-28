@@ -161,8 +161,8 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var segundos = 20.0
     @Published var variacao = 1
     @Published var clima = "natural" { didSet { if clima != oldValue { colorir() } } }
-    @Published var intensidade = 1.0 { didSet { if intensidade != oldValue { colorir() } } }
-    @Published var melodia = 0.7 { didSet { if melodia != oldValue { colorir() } } }
+    @Published var intensidade = 0.6 { didSet { if intensidade != oldValue { colorir() } } }
+    @Published var melodia = 0.85 { didSet { if melodia != oldValue { colorir() } } }
 
     static let climas = [("natural", "Como falei"), ("alegre", "Alegre"), ("animado", "Animado"),
                          ("suspense", "Suspense"), ("drama", "Drama"), ("triste", "Triste"), ("bravo", "Bravo")]
@@ -362,6 +362,7 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 self.pararSom()
                 self.corPedida = self.cor
                 try self.pedir(["so_emocao": true, "bruto": b.som, "gravacao": b.fala, "arquivo": c.url.path,
+                                "voz": self.vozDoClone ?? "",
                                 "clima": self.clima, "intensidade": self.intensidade, "melodia": self.melodia])
             } catch { self.falhou("Não consegui trocar a emoção: \(error.localizedDescription)") }
         }

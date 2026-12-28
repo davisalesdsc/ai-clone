@@ -39,7 +39,22 @@ def _continua(st, tempos):
     return np.convolve(np.pad(cheia, 3, mode="edge"), janela / janela.sum(), mode="valid")
 
 
-def aplicar(bruto, gravacao, destino, clima="natural", intensidade=1.0, melodia=0.7):
+def _faixa(st):
+    """Quanto a voz sobe e desce, em semitons (sem os extremos)."""
+    return float(np.nanpercentile(st, 90) - np.nanpercentile(st, 10))
+
+
+def faixa_da_voz(sons):
+    """Faixa típica da voz de destino, medida nas amostras dela."""
+    faixas = []
+    for som in sons:
+        st = _curva(som, np.arange(PASSO, som.duration, PASSO))
+        if (~np.isnan(st)).sum() > 100:
+            faixas.append(_faixa(st))
+    return float(np.median(faixas)) if faixas else None
+
+
+def aplicar(bruto, gravacao, destino, clima="natural", intensidade=0.6, melodia=0.85, faixa=None):
     clone, fonte = parselmouth.Sound(str(bruto)), gravacao
     if clone.n_channels > 1:
         clone = clone.convert_to_mono()
@@ -58,7 +73,10 @@ def aplicar(bruto, gravacao, destino, clima="natural", intensidade=1.0, melodia=
     centro = np.nanmedian(c)
     curva = _continua(c, tempos) - centro
     if (~np.isnan(f)).sum() >= 5:
-        curva = (1 - melodia) * curva + melodia * (_continua(f, tempos) - np.nanmedian(f))
+        sua = _continua(f, tempos) - np.nanmedian(f)
+        if faixa:  # a sua melodia, na faixa em que essa voz costuma falar
+            sua *= np.clip(faixa / max(_faixa(f), 0.5), 0.6, 1.5)
+        curva = (1 - melodia) * curva + melodia * sua
     nova = centro + np.clip(curva * amplitude, -11, 11) + desloca
     manip = call(clone, "To Manipulation", PASSO, 65, 600)
     trilha = call("Create PitchTier", "tom", 0, clone.duration)

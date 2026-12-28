@@ -161,12 +161,24 @@ def _preparar_voz(vc, voz, segundos):
     return destino, estilo
 
 
-def colorir(bruto, gravacao, arquivo, **cor):
+def _som(caminho, limite=None):
+    import parselmouth
+    y, sr = librosa.load(str(caminho), sr=None, mono=True, duration=limite)
+    return parselmouth.Sound(y.astype(np.float64), sr)
+
+
+@functools.lru_cache(maxsize=32)
+def _faixa(arquivos):
+    import emocao
+    return emocao.faixa_da_voz([_som(a, 60) for a, _ in arquivos])
+
+
+def colorir(bruto, gravacao, arquivo, voz, **cor):
     """Aplica a entonação da gravação e o clima escolhido. Leva uma fração de segundo."""
     import emocao
-    import parselmouth
-    y, sr = librosa.load(str(gravacao), sr=None, mono=True)
-    emocao.aplicar(bruto, parselmouth.Sound(y.astype(np.float64), sr), arquivo, **cor)
+    amostras = tuple((str(f), f.stat().st_mtime) for f in sorted((VOZES / voz).iterdir())
+                     if f.suffix.lower() in AUDIO)
+    emocao.aplicar(bruto, _som(gravacao), arquivo, faixa=_faixa(amostras), **cor)
     return {"arquivo": str(arquivo)}
 
 
@@ -194,6 +206,6 @@ def converter(gravacao, voz, passos=25, segundos=20, forca=0.7, clareza=1.3, var
     destino = SAIDAS / f"{time.strftime('%Y%m%d-%H%M%S')}-v{int(variacao)}.wav"
     bruto = Path(tempfile.mkdtemp()) / "bruto.wav"  # sem emoção, para poder trocar depois
     sf.write(bruto, onda, taxa)
-    colorir(bruto, gravacao, destino, **cor)
+    colorir(bruto, gravacao, destino, voz, **cor)
     onde = "placa gráfica" if estado["gpu"] or DEVICE.type != "cpu" else "processador"
     return {"arquivo": str(destino), "bruto": str(bruto), "levou": time.time() - inicio, "onde": onde}

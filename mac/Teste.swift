@@ -86,8 +86,8 @@ struct Teste {
         foto("6-resultado", TelaEstudio(e: e, ajustes: true))
         let antes = e.clone!.duracao
         e.clima = "suspense"
-        espera(15) { e.clone!.duracao > antes * 1.08 }
-        exija(e.clone!.duracao > antes * 1.08, "suspense sem reconverter: \(antes) s -> \(e.clone!.duracao) s")
+        espera(15) { e.clone!.duracao > antes * 1.05 }
+        exija(e.clone!.duracao > antes * 1.05, "suspense sem reconverter: \(antes) s -> \(e.clone!.duracao) s")
         e.pararSom()
         foto("6b-suspense", TelaEstudio(e: e))
         e.converter()
