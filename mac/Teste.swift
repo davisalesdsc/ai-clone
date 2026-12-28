@@ -53,6 +53,14 @@ struct Teste {
         exija(inst.fase == .pronto && marcas.count > 15, "instalou: \(inst.fase)")
         exija(Instalador().fase == .pronto, "na próxima abertura não instala de novo")
 
+        try! FileManager.default.removeItem(at: Pastas.dados.appendingPathComponent("instalado.txt"))
+        let velho = Instalador()
+        exija(velho.fase == .precisa && velho.faltaGB < 0.8, "atualização aproveita o que já baixou: falta \(velho.faltaGB) GB")
+        foto("9-atualizar", TelaInstalar(inst: velho))
+        velho.comecar()
+        espera(400) { velho.fase != .instalando }
+        exija(velho.fase == .pronto, "atualizou")
+
         let e = Estudio()
         foto("3-vazio", TelaEstudio(e: e))
         try! e.salvarVoz("Narradora", [audio.appendingPathComponent("voz.wav")])

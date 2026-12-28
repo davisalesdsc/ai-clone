@@ -108,15 +108,16 @@ struct TelaInstalar: View {
     @ViewBuilder var conteudo: some View {
         switch inst.fase {
         case .precisa:
-            let falta = inst.livreGB < Instalador.ocupaGB + 1
+            let falta = inst.livreGB < inst.faltaGB + 0.8
             Text("Fale do seu jeito e ouça na voz que você escolher.")
                 .font(fonte(16))
-            Button("Baixar e instalar") { inst.comecar() }
+            Button(inst.faltaGB < 0.8 ? "Atualizar" : "Baixar e instalar") { inst.comecar() }
                 .buttonStyle(Botao(tipo: .branco)).keyboardShortcut(.defaultAction)
                 .disabled(falta).padding(.top, 26)
             Text(falta
                 ? String(format: "Faltou espaço: libere %.1f GB no Mac e abra o app de novo.", locale: brasil,
-                         Instalador.ocupaGB + 1 - inst.livreGB)
+                         inst.faltaGB + 0.8 - inst.livreGB)
+                : inst.faltaGB < 0.8 ? "Quase tudo já está no seu Mac. Falta pouco para baixar."
                 : String(format: "Ocupa cerca de %.1f GB. Você tem %.0f GB livres.", locale: brasil,
                          Instalador.ocupaGB, inst.livreGB))
                 .font(fonte(13)).padding(.top, 14)

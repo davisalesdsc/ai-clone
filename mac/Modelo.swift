@@ -47,6 +47,19 @@ final class Instalador: ObservableObject {
         fase = atual != nil && atual == feito ? .pronto : .precisa
     }
 
+    /// Quanto ainda falta baixar, descontando o que uma versão anterior já deixou no Mac.
+    lazy var faltaGB: Double = {
+        var soma = 0
+        for pasta in ["venv", "modelos", "seed-vc", "python"] {
+            let itens = FileManager.default.enumerator(at: Pastas.dados.appendingPathComponent(pasta),
+                                                       includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
+            while let u = itens?.nextObject() as? URL {
+                soma += (try? u.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize ?? 0
+            }
+        }
+        return max(0, Self.ocupaGB - Double(soma) / 1e9)
+    }()
+
     var livreGB: Double {
         let casa = URL(fileURLWithPath: NSHomeDirectory())
         let v = try? casa.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
