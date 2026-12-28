@@ -34,7 +34,7 @@ func lerLinhas(_ cano: Pipe, _ receber: @escaping (String) -> Void) {
 
 final class Instalador: ObservableObject {
     enum Fase: Equatable { case precisa, instalando, erro(String), pronto }
-    static let ocupaGB = 3.4
+    static let ocupaGB = 2.4
     @Published var fase: Fase
     @Published var fracao = 0.0
     @Published var texto = ""
@@ -47,23 +47,30 @@ final class Instalador: ObservableObject {
         fase = atual != nil && atual == feito ? .pronto : .precisa
     }
 
-    /// Quanto ainda falta baixar, descontando o que uma versão anterior já deixou no Mac.
-    lazy var faltaGB: Double = {
+    private static func tamanhoGB(_ pastas: [String]) -> Double {
         var soma = 0
-        for pasta in ["venv", "modelos", "seed-vc", "python"] {
+        for pasta in pastas {
             let itens = FileManager.default.enumerator(at: Pastas.dados.appendingPathComponent(pasta),
                                                        includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
             while let u = itens?.nextObject() as? URL {
                 soma += (try? u.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize ?? 0
             }
         }
-        return max(0, Self.ocupaGB - Double(soma) / 1e9)
-    }()
+        return Double(soma) / 1e9
+    }
+
+    /// Quanto ainda falta baixar, descontando o que uma versão anterior já deixou no Mac.
+    lazy var faltaGB = max(0, Self.ocupaGB - Self.tamanhoGB(
+        ["venv", "python", "modelos/hub/models--ResembleAI--Chatterbox-Multilingual-pt-br"]))
+
+    /// Motor antigo, que o instalador apaga antes de baixar o novo.
+    private lazy var sobraGB = Self.tamanhoGB(
+        ["seed-vc", "modelos/hub/models--facebook--hubert-large-ll60k", "modelos/hub/models--openai--whisper-small"])
 
     var livreGB: Double {
         let casa = URL(fileURLWithPath: NSHomeDirectory())
         let v = try? casa.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return Double(v?.volumeAvailableCapacityForImportantUsage ?? 0) / 1e9
+        return Double(v?.volumeAvailableCapacityForImportantUsage ?? 0) / 1e9 + sobraGB
     }
 
     func comecar() {
@@ -155,14 +162,12 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var andamento = ""
     @Published var aviso: Aviso?
 
-    @Published var clareza = 1.3
     @Published var forca = 0.7
-    @Published var passos = 25.0
-    @Published var segundos = 20.0
+    @Published var passos = 15.0
     @Published var variacao = 1
     @Published var clima = "natural" { didSet { if clima != oldValue { colorir() } } }
     @Published var intensidade = 0.6 { didSet { if intensidade != oldValue { colorir() } } }
-    @Published var melodia = 0.85 { didSet { if melodia != oldValue { colorir() } } }
+    @Published var melodia = 0.3 { didSet { if melodia != oldValue { colorir() } } }
 
     static let climas = [("natural", "Como falei"), ("alegre", "Alegre"), ("animado", "Animado"),
                          ("suspense", "Suspense"), ("drama", "Drama"), ("triste", "Triste"), ("bravo", "Bravo")]
@@ -331,7 +336,7 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
         inicio = Date()
         primeiroPasso = nil
         let pedido: [String: Any] = ["gravacao": sua.url.path, "voz": voz, "passos": Int(passos),
-                                     "segundos": Int(segundos), "forca": forca, "clareza": clareza,
+                                     "forca": forca,
                                      "variacao": variacao, "clima": clima, "intensidade": intensidade,
                                      "melodia": melodia]
         corPedida = cor
@@ -387,7 +392,7 @@ final class Estudio: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let p = Process()
         p.executableURL = Pastas.dados.appendingPathComponent("venv/bin/python")
         p.arguments = [Pastas.recursos.appendingPathComponent("servidor.py").path]
-        p.currentDirectoryURL = Pastas.dados.appendingPathComponent("seed-vc")
+        p.currentDirectoryURL = Pastas.dados
         var amb = ProcessInfo.processInfo.environment
         amb["MEUCLONADOR_DADOS"] = Pastas.dados.path
         amb["HF_HOME"] = Pastas.dados.appendingPathComponent("modelos").path

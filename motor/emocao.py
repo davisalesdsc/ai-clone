@@ -1,6 +1,6 @@
 """Devolve ao clone a entonação da gravação e aplica o clima escolhido.
 
-O motor V2 troca o timbre, mas achata a melodia da fala. Clone e gravação têm o
+O motor troca o timbre, mas perde parte da melodia da fala. Clone e gravação têm o
 mesmo tempo, então dá para copiar a curva de tom de uma para o outro (PSOLA).
 """
 import numpy as np
@@ -54,7 +54,7 @@ def faixa_da_voz(sons):
     return float(np.median(faixas)) if faixas else None
 
 
-def aplicar(bruto, gravacao, destino, clima="natural", intensidade=0.6, melodia=0.85, faixa=None):
+def aplicar(bruto, gravacao, destino, clima="natural", intensidade=0.6, melodia=0.3, faixa=None):
     clone, fonte = parselmouth.Sound(str(bruto)), gravacao
     if clone.n_channels > 1:
         clone = clone.convert_to_mono()

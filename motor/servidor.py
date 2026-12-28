@@ -21,6 +21,7 @@ if "--baixar" in sys.argv:
     for tentativa in range(1, 9):
         try:
             motor._modelo()
+            motor._marca()
             sys.exit()
         except Exception:
             traceback.print_exc()

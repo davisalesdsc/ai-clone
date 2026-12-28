@@ -54,12 +54,21 @@ struct Teste {
         exija(Instalador().fase == .pronto, "na próxima abertura não instala de novo")
 
         try! FileManager.default.removeItem(at: Pastas.dados.appendingPathComponent("instalado.txt"))
+        let resto = Pastas.dados.appendingPathComponent("seed-vc/velho.bin")
+        try! FileManager.default.createDirectory(at: resto.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! Data(count: 1000).write(to: resto)
+        let vozAntiga = Pastas.dados.appendingPathComponent("minhas_vozes/Teste/a.txt")
+        try! FileManager.default.createDirectory(at: vozAntiga.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! Data(count: 10).write(to: vozAntiga)
         let velho = Instalador()
         exija(velho.fase == .precisa && velho.faltaGB < 0.8, "atualização aproveita o que já baixou: falta \(velho.faltaGB) GB")
         foto("9-atualizar", TelaInstalar(inst: velho))
         velho.comecar()
         espera(400) { velho.fase != .instalando }
         exija(velho.fase == .pronto, "atualizou")
+        exija(!FileManager.default.fileExists(atPath: resto.path) && FileManager.default.fileExists(atPath: vozAntiga.path),
+              "tirou o motor antigo e manteve as vozes")
+        try! FileManager.default.removeItem(at: vozAntiga.deletingLastPathComponent())
 
         let e = Estudio()
         foto("3-vazio", TelaEstudio(e: e))
@@ -70,7 +79,6 @@ struct Teste {
         exija(e.sua != nil, "abriu a interpretação")
         foto("4-pronto", TelaEstudio(e: e))
         e.passos = 12
-        e.segundos = 6
         e.converter()
         var vistos: [Int] = []
         var fotografou = false

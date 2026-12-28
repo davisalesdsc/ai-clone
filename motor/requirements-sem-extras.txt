@@ -1,0 +1,4 @@
+# Instalados sem as dependências deles (interface web, leitura de texto), que o app não usa.
+chatterbox-tts==0.1.7
+s3tokenizer==0.3.0
+resemble-perth==1.0.1

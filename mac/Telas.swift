@@ -118,8 +118,8 @@ struct TelaInstalar: View {
                 ? String(format: "Faltou espaço: libere %.1f GB no Mac e abra o app de novo.", locale: brasil,
                          inst.faltaGB + 0.8 - inst.livreGB)
                 : inst.faltaGB < 0.8 ? "Quase tudo já está no seu Mac. Falta pouco para baixar."
-                : String(format: "Ocupa cerca de %.1f GB. Você tem %.0f GB livres.", locale: brasil,
-                         Instalador.ocupaGB, inst.livreGB))
+                : String(format: "Vai baixar cerca de %.1f GB. Você tem %.0f GB livres.", locale: brasil,
+                         inst.faltaGB, inst.livreGB))
                 .font(fonte(13)).padding(.top, 14)
         case .instalando, .pronto:
             Text(inst.texto).font(fonte(16))
@@ -407,12 +407,8 @@ struct TelaEstudio: View {
                 controle("Intensidade da emoção", $e.intensidade, 0...1.5, 0.1, "%.1f")
             }
             HStack(spacing: 32) {
-                controle("Clareza da pronúncia", $e.clareza, 0.3...2, 0.1, "%.1f")
+                controle("Qualidade (maior demora mais)", $e.passos, 5...40, 1, "%.0f")
                 controle("Força da voz clonada", $e.forca, 0.3...1.5, 0.1, "%.1f")
-            }
-            HStack(spacing: 32) {
-                controle("Qualidade (maior demora mais)", $e.passos, 8...50, 1, "%.0f")
-                controle("Segundos de amostra", $e.segundos, 5...24, 1, "%.0f")
             }
             HStack(spacing: 10) {
                 Text("Variação").font(fonte(13))
