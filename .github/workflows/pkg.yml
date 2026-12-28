@@ -29,6 +29,15 @@ jobs:
           if-no-files-found: ignore
       - name: Montar o .pkg
         run: bash empacotar/montar_pkg.sh
+      - name: Instalar o .pkg e abrir o app
+        run: |
+          sudo installer -pkg MeuClonador.pkg -target /
+          mkdir -p "$HOME/Library/Application Support"
+          ln -s "$RUNNER_TEMP/dados" "$HOME/Library/Application Support/MeuClonador"
+          open /Applications/MeuClonador.app
+          sleep 25
+          cat "$RUNNER_TEMP/dados/app.log" || true
+          pgrep -fl Resources/janela.py
       - name: Publicar o .pkg em Releases
         env:
           GH_TOKEN: ${{ github.token }}

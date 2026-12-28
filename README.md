@@ -11,7 +11,7 @@ Use apenas vozes suas ou de quem autorizou.
 3. Abra o **Meu Clonador** em Aplicativos. Na primeira vez, uma janela do Terminal instala o necessário; depois o app abre sozinho.
 4. Permita o microfone.
 
-Precisa de internet na instalação e na primeira conversão (baixa os modelos).
+Ocupa uns 4 GB. Precisa de internet na instalação e na primeira conversão (baixa os modelos).
 
 ## Desinstalar
 

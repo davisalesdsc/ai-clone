@@ -6,9 +6,9 @@ D="${MEUCLONADOR_DADOS:-$HOME/Library/Application Support/MeuClonador}"
 SEEDVC=51383efd921027683c89e5348211d93ff12ac2a8
 mkdir -p "$D/bin" "$D/seed-vc"
 livre=$(df -k "$D" | awk 'NR==2 {print int($4/1048576)}')
-echo "Espaço livre: ${livre} GB. O app ocupa vários GB."
-if [ "$livre" -lt 8 ]; then
-  echo "Libere pelo menos 8 GB e abra o app de novo."; exit 1
+echo "Espaço livre: ${livre} GB. O app ocupa uns 4 GB."
+if [ "$livre" -lt 5 ]; then
+  echo "Libere pelo menos 5 GB e abra o app de novo."; exit 1
 fi
 export UV_PYTHON_INSTALL_DIR="$D/python" UV_CACHE_DIR="$D/cache-instalacao"
 [ -x "$D/bin/uv" ] || curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL="$D/bin" sh
